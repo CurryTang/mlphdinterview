@@ -83,7 +83,7 @@ flowchart TD
 | **注意力值聚合** | $\text{Scores} \in (B, H, T, T)$, $V \in (B, H, T, D_h)$ | `(B, T, D)` | 乘 $V$ 后转置重排，接输出矩阵 $W_o$ |
 | **SwiGLU FFN** | `(B, T, D)` | `(B, T, D)` | $( \text{SiLU}(x W_{\text{gate}}) \odot x W_{\text{up}} ) W_{\text{down}}$，中间层维度为 $D_{\text{ff}}$ |
 | **LM Head 输出** | `(B, T, D)` | `(B, T, V)` | 未归一化的预测分值 (Logits) |
-| **训练 Shift Loss** | `Logits[:, :-1, :]`, `Targets[:, 1:]` | 标量标量 Scalar | 每一个前驱位置预测下一个后继位置的交叉熵 |
+| **训练 Shift Loss** | `Logits[:, :-1, :]`, `Targets[:, 1:]` | 标量 Scalar | 每一个前驱位置预测下一个后继位置的交叉熵 |
 
 ---
 
@@ -261,15 +261,25 @@ class ByteLevelBPETokenizer:
 
 标准 LayerNorm 的计算公式包含均值中心化与方差缩放两步：
 
-$$\mu = \frac{1}{d} \sum_{i=1}^d x_i, \quad \sigma^2 = \frac{1}{d} \sum_{i=1}^d (x_i - \mu)^2$$
-$$\text{LayerNorm}(x) = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \odot \gamma + \beta$$
+$$
+\mu = \frac{1}{d} \sum_{i=1}^d x_i, \quad \sigma^2 = \frac{1}{d} \sum_{i=1}^d (x_i - \mu)^2
+$$
+
+$$
+\text{LayerNorm}(x) = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \odot \gamma + \beta
+$$
 
 Zhang & Sennrich (NeurIPS 2019) 在《Root Mean Square Layer Normalization》中通过严格的控制变量实验发现：**LayerNorm 之所以能稳定深度网络的梯度，其核心贡献来自激活尺度的自适应缩放（Scale Invariance），而减去均值 $\mu$ 的中心化操作对训练稳定性几乎没有任何实质贡献**。
 
 RMSNorm 直接省略了均值计算与偏置项 $\beta$，直接用均方根（RMS）进行尺度归一化：
 
-$$\text{RMS}(x) = \sqrt{\frac{1}{d} \sum_{i=1}^d x_i^2 + \epsilon}$$
-$$\text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \odot \gamma$$
+$$
+\text{RMS}(x) = \sqrt{\frac{1}{d} \sum_{i=1}^d x_i^2 + \epsilon}
+$$
+
+$$
+\text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \odot \gamma
+$$
 
 #### 工业级 PyTorch 实现（严格的数值精度控制）
 
@@ -303,7 +313,9 @@ class RMSNorm(nn.Module):
 
 SwiGLU 同时包含门控分支与上升投影分支：
 
-$$\text{SwiGLU}(x) = \left( \text{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}}) \right) W_{\text{down}}$$
+$$
+\text{SwiGLU}(x) = \left( \text{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}}) \right) W_{\text{down}}
+$$
 
 其中 $\text{SiLU}(z) = z \cdot \sigma(z) = \frac{z}{1 + e^{-z}}$。
 
@@ -311,15 +323,21 @@ $$\text{SwiGLU}(x) = \left( \text{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}
 
 标准 Transformer MLP 仅有两个投影矩阵：$W_1 \in \mathbb{R}^{D \times 4D}$ 与 $W_2 \in \mathbb{R}^{4D \times D}$，参数总量为：
 
-$$\text{Params}_{\text{MLP}} = 2 \times D \times 4D = 8 D^2$$
+$$
+\text{Params}_{\text{MLP}} = 2 \times D \times 4D = 8 D^2
+$$
 
 而 SwiGLU 拥有三个矩阵（$W_{\text{gate}}, W_{\text{up}}, W_{\text{down}}$），其参数总量为：
 
-$$\text{Params}_{\text{SwiGLU}} = 3 \times D \times d_{\text{ff}}$$
+$$
+\text{Params}_{\text{SwiGLU}} = 3 \times D \times d_{\text{ff}}
+$$
 
 为了保证在架构替换前后模型的**参数总量与前向计算 FLOPs 严格一致**，必须满足：
 
-$$3 D \cdot d_{\text{ff}} \approx 8 D^2 \implies d_{\text{ff}} = \frac{8}{3} D \approx 2.67 D$$
+$$
+3 D \cdot d_{\text{ff}} \approx 8 D^2 \implies d_{\text{ff}} = \frac{8}{3} D \approx 2.67 D
+$$
 
 在工程实践中，为了最大化 GPU Tensor Core 的并行吞吐，通常还将该维度向上取整至 64 或 256 的整倍数。
 
@@ -348,17 +366,23 @@ class SwiGLU(nn.Module):
 Su et al. (2021) 提出的 **RoPE (Rotary Position Embedding)** 从几何角度优雅地解决了相对位置感知：
 **通过正交旋转矩阵 $R_{\Theta, m}^d$，将 Query 与 Key 向量旋转与位置 $m$ 成正比的角度，使得两者的内积天然且仅依赖于相对距离 $m - n$**：
 
-$$\langle R_{\Theta, m}^d q, R_{\Theta, n}^d k \rangle = q^\top (R_{\Theta, m}^d)^\top R_{\Theta, n}^d k = q^\top R_{\Theta, n - m}^d k = g(q, k, m - n)$$
+$$
+\langle R_{\Theta, m}^d q, R_{\Theta, n}^d k \rangle = q^\top (R_{\Theta, m}^d)^\top R_{\Theta, n}^d k = q^\top R_{\Theta, n - m}^d k = g(q, k, m - n)
+$$
 
 #### 二维平面分解与旋转频率
 
 高维空间被解耦为 $d / 2$ 个互不干扰的二维正交平面。在第 $i$ 个平面上，位置 $m$ 处的二维向量旋转角度为 $m \theta_i$，其中基频为：
 
-$$\theta_i = b^{-2i / d}, \quad i \in [0, d/2), \quad b = 10000.0$$
+$$
+\theta_i = b^{-2i / d}, \quad i \in [0, d/2), \quad b = 10000.0
+$$
 
 二维旋转矩阵形式为：
 
-$$\begin{pmatrix} q_0^{(m)} \\ q_1^{(m)} \end{pmatrix} = \begin{pmatrix} \cos(m\theta_i) & -\sin(m\theta_i) \\ \sin(m\theta_i) & \cos(m\theta_i) \end{pmatrix} \begin{pmatrix} q_0 \\ q_1 \end{pmatrix}$$
+$$
+\begin{pmatrix} q_0^{(m)} \\ q_1^{(m)} \end{pmatrix} = \begin{pmatrix} \cos(m\theta_i) & -\sin(m\theta_i) \\ \sin(m\theta_i) & \cos(m\theta_i) \end{pmatrix} \begin{pmatrix} q_0 \\ q_1 \end{pmatrix}
+$$
 
 #### 向量化旋转技巧 (Vectorized Real Arithmetic)
 
@@ -366,11 +390,15 @@ $$\begin{pmatrix} q_0^{(m)} \\ q_1^{(m)} \end{pmatrix} = \begin{pmatrix} \cos(m\
 
 将维度切为前半部分 $x_1$ 与后半部分 $x_2$，定义翻转向量：
 
-$$\text{rotate\_half}(x) = [-x_2, x_1]$$
+$$
+\text{rotate\_half}(x) = [-x_2, x_1]
+$$
 
 则旋转结果可直接通过逐元素乘法完成：
 
-$$x_{\text{rot}} = x \odot \cos(m\theta) + \text{rotate\_half}(x) \odot \sin(m\theta)$$
+$$
+x_{\text{rot}} = x \odot \cos(m\theta) + \text{rotate\_half}(x) \odot \sin(m\theta)
+$$
 
 ```python
 from typing import Tuple
@@ -423,17 +451,23 @@ def apply_rotary_emb(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> t
 
 注意力机制本质是内容寻址路由系统：
 
-$$\text{Attention}(Q, K, V) = \text{Softmax}\left( \frac{Q K^\top}{\sqrt{d_k}} + M \right) V$$
+$$
+\text{Attention}(Q, K, V) = \text{Softmax}\left( \frac{Q K^\top}{\sqrt{d_k}} + M \right) V
+$$
 
 #### 为什么必须除以 $\sqrt{d_k}$？
 
 假设 $Q$ 与 $K$ 的各分量独立同分布，且服从标准正态分布 $\mathcal{N}(0, 1)$。则其内积为：
 
-$$S = \sum_{i=1}^{d_k} q_i k_i$$
+$$
+S = \sum_{i=1}^{d_k} q_i k_i
+$$
 
 其期望与方差分别为：
 
-$$\mathbb{E}[S] = 0, \quad \text{Var}(S) = \sum_{i=1}^{d_k} \text{Var}(q_i k_i) = d_k$$
+$$
+\mathbb{E}[S] = 0, \quad \text{Var}(S) = \sum_{i=1}^{d_k} \text{Var}(q_i k_i) = d_k
+$$
 
 当特征维度 $d_k$ 达到 64 或 128 时，内积结果的标准差膨胀至 $\sqrt{128} \approx 11.3$。如果没有缩放系数，大数值内积经过 Softmax 后会迅速进入概率饱和区（某个位置极其接近 1，其余位置极小），导致**局部梯度接近于 0，产生灾难性的梯度消失**。除以 $\sqrt{d_k}$ 使方差恢复为 1.0，维持了 Softmax 的敏感度与梯度流动。
 
@@ -538,21 +572,29 @@ class CausalSelfAttention(nn.Module):
 
 在原始 Transformer 中，架构采用的是 **Post-LN**：
 
-$$x_{t+1} = \text{Norm}(x_t + \text{SubLayer}(x_t))$$
+$$
+x_{t+1} = \text{Norm}(x_t + \text{SubLayer}(x_t))
+$$
 
 在深层网络中，每穿过一层，残差流就被 Normalization 重写一次尺度。这导致反向传播时，靠近输入端的底层梯度会以几何级数迅速衰减，未作精细 Warmup 的深层 Post-LN 模型直接发生梯度弥散导致训练发散。
 
 现代大模型全部采用 **Pre-LN (Pre-RMSNorm)**：
 
-$$x_{t+1} = x_t + \text{SubLayer}(\text{RMSNorm}(x_t))$$
+$$
+x_{t+1} = x_t + \text{SubLayer}(\text{RMSNorm}(x_t))
+$$
 
 展开 $L$ 层后的总公式为：
 
-$$x_L = x_0 + \sum_{l=0}^{L-1} \text{SubLayer}_l(\text{RMSNorm}(x_l))$$
+$$
+x_L = x_0 + \sum_{l=0}^{L-1} \text{SubLayer}_l(\text{RMSNorm}(x_l))
+$$
 
 这种设计让网络中央形成了一条畅通无阻的**恒等残差高速公路（Identity Highway）**，损失函数的梯度可以直接直达最初的输入 Embedding 层：
 
-$$\frac{\partial \mathcal{L}}{\partial x_0} = \frac{\partial \mathcal{L}}{\partial x_L} \left( I + \sum_{l=0}^{L-1} \frac{\partial \text{SubLayer}_l}{\partial x_l} \right)$$
+$$
+\frac{\partial \mathcal{L}}{\partial x_0} = \frac{\partial \mathcal{L}}{\partial x_L} \left( I + \sum_{l=0}^{L-1} \frac{\partial \text{SubLayer}_l}{\partial x_l} \right)
+$$
 
 无论模型堆叠到 32 层还是 128 层，训练都具有极佳的数值稳定性。
 
@@ -666,21 +708,27 @@ class GPT(nn.Module):
 - $\dots$
 - 最后一个位置 $K-1$ 的输出由于没有已知的后继真实 Token，在训练计算 Loss 时必须剔除。
 
-因此在训练时必须进行**移位对其（Shift）**：
+因此在训练时必须进行**移位对齐（Shift）**：
 
-$$\text{Inputs} = x_{[:, :T-1]}, \quad \text{Targets} = x_{[:, 1:]}$$
+$$
+\text{Inputs} = x_{[:, :T-1]}, \quad \text{Targets} = x_{[:, 1:]}
+$$
 
 ### 数值稳定的 Log-Sum-Exp 技巧
 
 交叉熵的理论定义为真实分布与预测分布的负对数似然：
 
-$$\mathcal{L} = - \log \left( \frac{e^{z_y}}{\sum_j e^{z_j}} \right) = \log \sum_j e^{z_j} - z_y$$
+$$
+\mathcal{L} = - \log \left( \frac{e^{z_y}}{\sum_j e^{z_j}} \right) = \log \sum_j e^{z_j} - z_y
+$$
 
 如果直接写 `torch.log(torch.sum(torch.exp(z)))`，当某个 Logit 稍大（如 $z=90$）时，$e^{90} \approx 1.2 \times 10^{39}$ 会直接触发浮点数上溢得到 `inf`；而如果数值过小，又会下溢得到 `0` 并触发 $\log(0) = -\infty$。
 
 数学上使用 **Log-Sum-Exp (LSE)** 恒等变换消除上溢：
 
-$$\log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}, \quad \text{其中 } m = \max_j z_j$$
+$$
+\log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}, \quad \text{其中 } m = \max_j z_j
+$$
 
 由于 $z_j - m \le 0$，指数项的最大值被严格限制在 $e^0 = 1$，彻底杜绝了数值上溢。
 
@@ -710,7 +758,9 @@ def stable_cross_entropy(logits: torch.Tensor, targets: torch.Tensor) -> torch.T
 
 大语言模型最常用的评测指标是**困惑度 (PPL)**：
 
-$$\text{PPL} = \exp(\mathcal{L})$$
+$$
+\text{PPL} = \exp(\mathcal{L})
+$$
 
 - **物理直觉**：PPL 表示模型在预测下一个词时，平均处于“在多少个等概率选项中掷骰子”的困惑状态。
 - 若词表为 50,000，初始化时完全均等猜测，Loss 为 $\ln(50000) \approx 10.82$，此时 $\text{PPL} = 50000$。
@@ -728,17 +778,23 @@ $$\text{PPL} = \exp(\mathcal{L})$$
 
 但在标准 Adam 中，参数更新量会被历史梯度的二阶矩方差归一化 $\sqrt{v_t}$ 缩放。如果直接把权重衰减作为梯度的一部分加进去：
 
-$$g_t \leftarrow \nabla_\theta \mathcal{L} + \lambda \theta_t$$
+$$
+g_t \leftarrow \nabla_\theta \mathcal{L} + \lambda \theta_t
+$$
 
 则权重衰减项在实际更新时变成了：
 
-$$\frac{\lambda \theta_t}{\sqrt{v_t} + \epsilon}$$
+$$
+\frac{\lambda \theta_t}{\sqrt{v_t} + \epsilon}
+$$
 
 这意味着：**梯度很大、经常更新的高频参数，其权重衰减反而被分母压得很小；而梯度接近 0 的休眠参数，反而被强制施加了巨大的衰减！这与正则化初衷完全背道而驰**。
 
 Loshchilov & Hutter (2019) 提出了 **AdamW (Decoupled Weight Decay)**：直接把权重衰减与动量更新解耦，在每一步更新前直接按比例萎缩权重自身：
 
-$$\theta_{t+1} = \theta_t - \eta_t \lambda \theta_t - \frac{\eta_t}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t$$
+$$
+\theta_{t+1} = \theta_t - \eta_t \lambda \theta_t - \frac{\eta_t}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t
+$$
 
 #### 参数分组关键规则 (Parameter Grouping)
 
@@ -830,11 +886,13 @@ def configure_optimizers(model: nn.Module, lr: float, weight_decay: float, betas
 2. **余弦退火期 (Cosine Decay)**：按照余弦曲线平滑衰减。
 3. **平台下限截断**：衰减至设定的最小学习率 $\eta_{\min} \approx 0.1 \eta_{\max}$。
 
-$$lr(t) = \begin{cases} 
+$$
+lr(t) = \begin{cases}
 \eta_{\max} \frac{t + 1}{T_{\text{warmup}} + 1}, & t < T_{\text{warmup}} \\
 \eta_{\min} + \frac{1}{2}(\eta_{\max} - \eta_{\min}) \left(1 + \cos\left( \frac{t - T_{\text{warmup}}}{T_{\text{max}} - T_{\text{warmup}}} \pi \right)\right), & T_{\text{warmup}} \le t \le T_{\text{max}} \\
 \eta_{\min}, & t > T_{\text{max}}
-\end{cases}$$
+\end{cases}
+$$
 
 ```python
 def get_lr_cosine_schedule(step: int, max_steps: int, warmup_steps: int, lr_max: float, lr_min: float) -> float:
@@ -925,7 +983,11 @@ def load_checkpoint(filepath: str, model: nn.Module, optimizer: Optional[torch.o
 
 - **贪心解码 (Greedy Search)**：每一步直接选取 `argmax(logits)`。完全确定性，但极易陷入机械性单调循环。
 - **温度调节 (Temperature Scaling)**：在进入 Softmax 前对 Logits 统一除以温度系数 $T$：
-  $$p_i = \frac{e^{z_i / T}}{\sum_j e^{z_j / T}}$$
+
+  $$
+  p_i = \frac{e^{z_i / T}}{\sum_j e^{z_j / T}}
+  $$
+
   - $T \to 0$：退化为贪心检索；
   - $T > 1$：展平概率分布，鼓励创造力与发散性；
   - $T < 1$：使概率峰值更加陡峭集中。
@@ -984,7 +1046,9 @@ def sample_next_token(
 在朴素的自回归循环中，每当生成第 $t$ 个新 Token 时，我们把前 $t-1$ 个历史 Token 与新 Token 一同喂进模型。前 $t-1$ 个历史 Token 的 Key 与 Value 向量会被**完全重复地重新计算一遍**。
 生成 $N$ 个 Token 的注意力计算总量为：
 
-$$\sum_{t=1}^N t \times D = O(N^2 \cdot D)$$
+$$
+\sum_{t=1}^N t \times D = O(N^2 \cdot D)
+$$
 
 #### KV 缓存加速：$O(N)$ 降维
 
@@ -1299,7 +1363,7 @@ And by opposing end them."""
 1. **因果掩码方向颠倒**：若将 `torch.triu(..., diagonal=1)` 错写为 `torch.tril`，会导致前向变成了“看未来预测过去”，训练 Loss 奇低（快速跌到 0 附近），但推理生成时完全变成乱码胡言。
 2. **RoPE 误加在 Value 向量上**：RoPE 仅服务于 Query 与 Key 的相对距离打分几何，Value 是语义内容向量。若对 Value 施加旋转，会导致输出表征随着位置产生无意义的高维扭曲。
 3. **AdamW 错对 RMSNorm 施加 Weight Decay**：若未进行参数过滤，RMSNorm 的缩放向量 $\gamma$ 会被持续衰减至接近 0，导致残差信号幅度坍塌。
-4. **Target 移位对其错位**：若误将 `y` 设置为与 `x` 相同的索引（而不是右移 1 位），模型学到的是恒等自映射，训练 Loss 趋于 0，推理时只会死板地重复输入的前一个词。
+4. **Target 移位对齐错位**：若误将 `y` 设置为与 `x` 相同的索引（而不是右移 1 位），模型学到的是恒等自映射，训练 Loss 趋于 0，推理时只会死板地重复输入的前一个词。
 5. **分词器解码在单字节截断处提前 decode**：在多字节 UTF-8 字符（如中文占 3 个字节、Emoji 占 4 个字节）未完整拼接前直接调用 `.decode('utf-8')`，会抛出 `UnicodeDecodeError`。必须先把全部 Token 对应的字节流拼成完整的 `bytearray`，最后统一解码。
 6. **验证集评估漏写 `model.eval()` 或 `torch.no_grad()`**：如果存在 Dropout，未切换到 eval 模式会导致验证集指标被人为低估；漏掉 `no_grad()` 会导致显存持续积累暴击 OOM。
 7. **梯度累积时漏除累积步数**：若使用梯度累积，必须在每个 micro-batch 的 Loss 上执行 `loss = loss / grad_accum_steps`，否则有效学习率被隐式放大了对应倍数，导致优化器步长过大发散。

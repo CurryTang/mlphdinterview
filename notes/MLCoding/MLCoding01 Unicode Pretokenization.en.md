@@ -255,15 +255,25 @@ Standard initialization samples weights from $\mathcal{N}(0, \sigma^2)$ with $\s
 
 Standard LayerNorm performs mean-centering followed by variance scaling:
 
-$$\mu = \frac{1}{d} \sum_{i=1}^d x_i, \quad \sigma^2 = \frac{1}{d} \sum_{i=1}^d (x_i - \mu)^2$$
-$$\text{LayerNorm}(x) = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \odot \gamma + \beta$$
+$$
+\mu = \frac{1}{d} \sum_{i=1}^d x_i, \quad \sigma^2 = \frac{1}{d} \sum_{i=1}^d (x_i - \mu)^2
+$$
+
+$$
+\text{LayerNorm}(x) = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \odot \gamma + \beta
+$$
 
 Zhang & Sennrich (NeurIPS 2019) demonstrated in *Root Mean Square Layer Normalization* that **the primary driver of LayerNorm's training stabilization is scale invariance induced by variance normalization, while the mean-centering step $\mu$ is superfluous**.
 
 RMSNorm eliminates mean calculation and bias parameter $\beta$:
 
-$$\text{RMS}(x) = \sqrt{\frac{1}{d} \sum_{i=1}^d x_i^2 + \epsilon}$$
-$$\text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \odot \gamma$$
+$$
+\text{RMS}(x) = \sqrt{\frac{1}{d} \sum_{i=1}^d x_i^2 + \epsilon}
+$$
+
+$$
+\text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \odot \gamma
+$$
 
 #### Numerical Precision Guard
 
@@ -295,7 +305,9 @@ class RMSNorm(nn.Module):
 
 Modern architectures replace standard MLPs with **SwiGLU** (Shazeer, 2020):
 
-$$\text{SwiGLU}(x) = \left( \text{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}}) \right) W_{\text{down}}$$
+$$
+\text{SwiGLU}(x) = \left( \text{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}}) \right) W_{\text{down}}
+$$
 
 where $\text{SiLU}(z) = z \cdot \sigma(z) = \frac{z}{1 + e^{-z}}$.
 
@@ -303,15 +315,21 @@ where $\text{SiLU}(z) = z \cdot \sigma(z) = \frac{z}{1 + e^{-z}}$.
 
 A standard Transformer MLP uses two weight matrices: $W_1 \in \mathbb{R}^{D \times 4D}$ and $W_2 \in \mathbb{R}^{4D \times D}$, totaling:
 
-$$\text{Params}_{\text{MLP}} = 2 \times D \times 4D = 8 D^2$$
+$$
+\text{Params}_{\text{MLP}} = 2 \times D \times 4D = 8 D^2
+$$
 
 SwiGLU has three matrices ($W_{\text{gate}}, W_{\text{up}}, W_{\text{down}}$), totaling:
 
-$$\text{Params}_{\text{SwiGLU}} = 3 \times D \times d_{\text{ff}}$$
+$$
+\text{Params}_{\text{SwiGLU}} = 3 \times D \times d_{\text{ff}}
+$$
 
 To maintain identical FLOPs and parameter budgets across architectures:
 
-$$3 D \cdot d_{\text{ff}} \approx 8 D^2 \implies d_{\text{ff}} = \frac{8}{3} D \approx 2.67 D$$
+$$
+3 D \cdot d_{\text{ff}} \approx 8 D^2 \implies d_{\text{ff}} = \frac{8}{3} D \approx 2.67 D
+$$
 
 In production systems, $d_{\text{ff}}$ is rounded to a multiple of 64 or 256 for GPU Tensor Core memory alignment.
 
@@ -338,23 +356,31 @@ Absolute position embeddings add vectors directly to token representations: $x_t
 Su et al. (2021) introduced **RoPE (Rotary Position Embedding)**:
 **An orthogonal rotation matrix $R_{\Theta, m}^d$ rotates Query and Key vectors by an angle proportional to position $m$, such that their dot product depends solely on relative distance $m - n$**:
 
-$$\langle R_{\Theta, m}^d q, R_{\Theta, n}^d k \rangle = q^\top (R_{\Theta, m}^d)^\top R_{\Theta, n}^d k = q^\top R_{\Theta, n - m}^d k = g(q, k, m - n)$$
+$$
+\langle R_{\Theta, m}^d q, R_{\Theta, n}^d k \rangle = q^\top (R_{\Theta, m}^d)^\top R_{\Theta, n}^d k = q^\top R_{\Theta, n - m}^d k = g(q, k, m - n)
+$$
 
 #### 2D Plane Decomposition and Rotary Frequencies
 
 The $d$-dimensional space decomposes into $d / 2$ orthogonal 2D planes. On plane $i$, the vector at position $m$ rotates by $m \theta_i$:
 
-$$\theta_i = b^{-2i / d}, \quad i \in [0, d/2), \quad b = 10000.0$$
+$$
+\theta_i = b^{-2i / d}, \quad i \in [0, d/2), \quad b = 10000.0
+$$
 
 The 2D rotation operator is:
 
-$$\begin{pmatrix} q_0^{(m)} \\ q_1^{(m)} \end{pmatrix} = \begin{pmatrix} \cos(m\theta_i) & -\sin(m\theta_i) \\ \sin(m\theta_i) & \cos(m\theta_i) \end{pmatrix} \begin{pmatrix} q_0 \\ q_1 \end{pmatrix}$$
+$$
+\begin{pmatrix} q_0^{(m)} \\ q_1^{(m)} \end{pmatrix} = \begin{pmatrix} \cos(m\theta_i) & -\sin(m\theta_i) \\ \sin(m\theta_i) & \cos(m\theta_i) \end{pmatrix} \begin{pmatrix} q_0 \\ q_1 \end{pmatrix}
+$$
 
 #### Vectorized Implementation
 
 Splitting $x$ into halves $x_1$ and $x_2$ with $\text{rotate\_half}(x) = [-x_2, x_1]$ allows vectorized computation:
 
-$$x_{\text{rot}} = x \odot \cos(m\theta) + \text{rotate\_half}(x) \odot \sin(m\theta)$$
+$$
+x_{\text{rot}} = x \odot \cos(m\theta) + \text{rotate\_half}(x) \odot \sin(m\theta)
+$$
 
 ```python
 from typing import Tuple
@@ -391,13 +417,17 @@ def apply_rotary_emb(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> t
 
 Scaled Dot-Product Attention computes:
 
-$$\text{Attention}(Q, K, V) = \text{Softmax}\left( \frac{Q K^\top}{\sqrt{d_k}} + M \right) V$$
+$$
+\text{Attention}(Q, K, V) = \text{Softmax}\left( \frac{Q K^\top}{\sqrt{d_k}} + M \right) V
+$$
 
 #### Why Scale by $\sqrt{d_k}$?
 
 If elements of $Q$ and $K$ are independent $\mathcal{N}(0, 1)$ random variables, their dot product has variance:
 
-$$\text{Var}\left(\sum_{i=1}^{d_k} q_i k_i\right) = d_k$$
+$$
+\text{Var}\left(\sum_{i=1}^{d_k} q_i k_i\right) = d_k
+$$
 
 When $d_k = 128$, the standard deviation reaches $\sqrt{128} \approx 11.3$. Without scaling, large dot products saturate the Softmax function into regions of near-zero gradients. Dividing by $\sqrt{d_k}$ preserves a variance of $1.0$.
 
@@ -490,21 +520,29 @@ class CausalSelfAttention(nn.Module):
 
 In **Post-LN**:
 
-$$x_{t+1} = \text{Norm}(x_t + \text{SubLayer}(x_t))$$
+$$
+x_{t+1} = \text{Norm}(x_t + \text{SubLayer}(x_t))
+$$
 
 Repeated normalization across deep stacks causes gradients to decay exponentially toward the input layer.
 
 In **Pre-LN (Pre-RMSNorm)**:
 
-$$x_{t+1} = x_t + \text{SubLayer}(\text{RMSNorm}(x_t))$$
+$$
+x_{t+1} = x_t + \text{SubLayer}(\text{RMSNorm}(x_t))
+$$
 
 Expanding $L$ layers yields an unobstructed **Identity Highway**:
 
-$$x_L = x_0 + \sum_{l=0}^{L-1} \text{SubLayer}_l(\text{RMSNorm}(x_l))$$
+$$
+x_L = x_0 + \sum_{l=0}^{L-1} \text{SubLayer}_l(\text{RMSNorm}(x_l))
+$$
 
 Gradients flow directly from output to input, enabling rock-solid convergence:
 
-$$\frac{\partial \mathcal{L}}{\partial x_0} = \frac{\partial \mathcal{L}}{\partial x_L} \left( I + \sum_{l=0}^{L-1} \frac{\partial \text{SubLayer}_l}{\partial x_l} \right)$$
+$$
+\frac{\partial \mathcal{L}}{\partial x_0} = \frac{\partial \mathcal{L}}{\partial x_L} \left( I + \sum_{l=0}^{L-1} \frac{\partial \text{SubLayer}_l}{\partial x_l} \right)
+$$
 
 ```python
 class TransformerBlock(nn.Module):
@@ -584,14 +622,18 @@ class GPT(nn.Module):
 
 For an autoregressive sequence $[t_0, t_1, \dots, t_{K-1}]$, the logit at index $i$ predicts the ground truth token at index $i+1$:
 
-$$\text{Inputs} = x_{[:, :T-1]}, \quad \text{Targets} = x_{[:, 1:]}$$
+$$
+\text{Inputs} = x_{[:, :T-1]}, \quad \text{Targets} = x_{[:, 1:]}
+$$
 
 ### Log-Sum-Exp Trick
 
 Directly calculating $\log \sum_j e^{z_j}$ overflows for logits $\ge 88$ in 32-bit floating point.
 The mathematically equivalent **Log-Sum-Exp** transformation prevents overflow:
 
-$$\log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}, \quad \text{where } m = \max_j z_j$$
+$$
+\log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}, \quad \text{where } m = \max_j z_j
+$$
 
 ```python
 def stable_cross_entropy(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
@@ -604,7 +646,9 @@ def stable_cross_entropy(logits: torch.Tensor, targets: torch.Tensor) -> torch.T
 
 ### Perplexity (PPL)
 
-$$\text{PPL} = \exp(\mathcal{L})$$
+$$
+\text{PPL} = \exp(\mathcal{L})
+$$
 
 Perplexity quantifies the effective branching factor: an untrained model over $V=50,000$ tokens exhibits $\text{Loss} \approx \ln(50000) \approx 10.82$ and $\text{PPL} \approx 50000$. A loss of $2.0$ yields $\text{PPL} \approx 7.39$.
 
@@ -617,7 +661,9 @@ Perplexity quantifies the effective branching factor: an untrained model over $V
 In classical Adam, standard $L_2$ regularization scales gradient additions by $1 / \sqrt{v_t}$, penalizing frequently updated weights less than inactive weights.
 AdamW (Loshchilov & Hutter, 2019) decouples weight decay directly from gradient momentum updates:
 
-$$\theta_{t+1} = \theta_t - \eta_t \lambda \theta_t - \frac{\eta_t}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t$$
+$$
+\theta_{t+1} = \theta_t - \eta_t \lambda \theta_t - \frac{\eta_t}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t
+$$
 
 **Parameter Grouping Rule**: Apply weight decay to 2D matrices (`Linear.weight`, `Embedding.weight`). Never apply decay to 1D vectors (`RMSNorm.weight` or biases).
 
@@ -759,7 +805,7 @@ def sample_next_token(
     return next_token.item()
 ```
 
-### KV Caching: $O(N^2) \to O(N)$ Complexity Reduction
+### KV Caching: O(N²) → O(N) Complexity Reduction
 
 In naïve autoregressive decoding, generating token $t$ feeds all $t-1$ previous tokens back through the model, recalculating Keys and Values repeatedly: $\sum_{t=1}^N t \cdot D = O(N^2 \cdot D)$.
 

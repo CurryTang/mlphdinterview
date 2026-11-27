@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import mlCoding01ZhMarkdown from '../notes/MLCoding/MLCoding01 Unicode Pretokenization.md?raw';
+import mlCoding01EnMarkdown from '../notes/MLCoding/MLCoding01 Unicode Pretokenization.en.md?raw';
 import App from './App';
 
 describe('App', () => {
@@ -2035,6 +2037,39 @@ describe('App', () => {
     fireEvent.click(within(cartSection).getByRole('button', { name: /切分 4: X₁ ≤ 7.5/i }));
     expect(within(cartSection).getByText(/99.1%/i)).toBeInTheDocument();
     expect(within(cartSection).getByText(/5 个区域/i)).toBeInTheDocument();
+  });
+
+  it('renders MLCoding01 Unicode Pretokenization zh and en with zero KaTeX errors and all sections intact', async () => {
+    globalThis.fetch.mockImplementation(async (input) => {
+      const requestUrl = decodeURIComponent(String(input));
+      if (requestUrl.includes('MLCoding01 Unicode Pretokenization.en.md')) {
+        return { ok: true, text: async () => mlCoding01EnMarkdown };
+      }
+      if (requestUrl.includes('MLCoding01 Unicode Pretokenization.md')) {
+        return { ok: true, text: async () => mlCoding01ZhMarkdown };
+      }
+      return { ok: true, text: async () => '# Default Tutorial' };
+    });
+
+    window.location.hash = '#MLCoding01%20Unicode%20Pretokenization.md';
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      const headings = [...container.querySelectorAll('.markdown-body h2, .markdown-body h3')].map((el) => el.textContent);
+      expect(headings.some((text) => text.includes('10. 深度消融实验与系统调优避坑指南'))).toBe(true);
+      expect(headings.some((text) => text.includes('07. 数据加载流水线与训练主循环'))).toBe(true);
+      expect(headings.some((text) => text.includes('09. 端到端极简可执行验证脚本'))).toBe(true);
+    });
+    expect(container.querySelectorAll('.katex-error')).toHaveLength(0);
+    expect(container.querySelectorAll('.katex-display').length).toBeGreaterThanOrEqual(25);
+
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    await waitFor(() => {
+      const headings = [...container.querySelectorAll('.markdown-body h2, .markdown-body h3')].map((el) => el.textContent);
+      expect(headings.some((text) => text.includes('10. Architectural Ablations & Debugging Checklist'))).toBe(true);
+    });
+    expect(container.querySelectorAll('.katex-error')).toHaveLength(0);
+    expect(container.querySelectorAll('.katex-display').length).toBeGreaterThanOrEqual(20);
   });
 });
 
