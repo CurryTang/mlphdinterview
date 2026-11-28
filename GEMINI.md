@@ -12,3 +12,11 @@
   - Avoid artificially complicating clear concepts ("切勿为了画图而画图，故意搞复杂").
   - Present logical steps directly and crisply through clean structured text, clear bullet points, or rigorous mathematical derivations.
   - Reserve diagrams strictly for truly complex distributed system architectures, deep network layers, or hardware data paths where visual spatial relationships provide indispensable value.
+
+## Note Rewriting & Problem Preservation Standards
+- **Preserve All Existing Problems (严禁删减原有题目)**:
+  - When rewriting, reorganizing, or restructuring an existing note, DO NOT delete any problems or examples that were already in the note.
+  - If an existing problem does not fit into the primary newly organized categories, add a dedicated "Other / Additional Patterns" section to preserve it cleanly instead of removing it.
+- **Always Write the Problem Statement Above Each Solution (每道题目必须附带题意)**:
+  - Whenever including an algorithm or coding problem in a note, write a concise, neutral problem statement (input, output, core constraints, and a brief example when helpful) directly above the analysis and code.
+  - Use plain, neutral labels (e.g., `**题目**` / `**Problem**`) rather than promotional headings.
