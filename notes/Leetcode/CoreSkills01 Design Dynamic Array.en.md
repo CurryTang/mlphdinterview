@@ -1,393 +1,223 @@
-# Design Dynamic Array (Resizable Array)
+# Array Related Problems
 
-## Interview Goal
+An array is the foundational contiguous-memory data structure: random index access runs in $O(1)$, while arbitrary insertion or deletion costs $O(n)$ due to element shifting.
 
-Implement a resizable array, with the focus on understanding contiguous memory, `capacity`, `size`, resize-copying, and amortized complexity.
+Once problems driven primarily by another algorithmic paradigm are separated out, **the core array-native problem patterns fall into three families**:
 
-## Core Design
+1. **Prefix Sum & Difference Array**: Discrete integration and differentiation reduce repeated range queries or batch range updates from $O(n)$ to $O(1)$.
+2. **Iterator & Array Design**: Layering state cursors, hash indices, or lookahead buffers on top of contiguous arrays to support lazy streaming, $O(1)$ randomized deletion, and low-level buffer management.
+3. **Matrix & 2D Grid Simulation**: Mapping 2D coordinates $(r, c)$ onto contracting boundary invariants, algebraic involutions (transpose + row reverse), diagonal keys, or in-place state encoding.
 
-- `size` represents the current number of elements, and `capacity` represents the capacity of the underlying array.
-- `get(i)` and `set(i, val)` must first check `0 <= i < size`.
-- If `size == capacity` in `pushback(val)`, first grow to `capacity * 2`, then write the value.
-- `popback()` only needs to decrease `size`; in practice, shrinking is usually not forced.
+> **Boundary with Combined Paradigms**: Most other problems that take arrays as input are **array + another algorithmic paradigm**, covered in dedicated chapters: **Two Pointers** (in-place deduplication, 3Sum → [Core Skills 15 · Two Pointers](#CoreSkills15%20Two%20Pointers.md)), **Sliding Window** (monotonic contiguous subarrays → [Core Skills 16 · Sliding Window](#CoreSkills16%20Sliding%20Window.md)), **Monotonic Stack / Deque** (next greater element, histogram → [Core Skills 17 · Stack & Monotonic Stack](#CoreSkills17%20Stack%20MinStack%20Monotonic%20Stack.md)), **Binary Search** (sorted/rotated arrays and answer-space search → [Core Skills 18 · Binary Search](#CoreSkills18%20Binary%20Search.md)), and **Greedy / Intervals / DP** (Kadane, merge intervals → [Core Skills 10](#CoreSkills10%20Greedy%20Algorithms.md) / [Core Skills 11](#CoreSkills11%20Interval%20Problems.md)). This chapter focuses on dynamic array fundamentals and the three array-native patterns above.
 
-## Complexity
-
-- Random access: `O(1)`
-- A single resize: `O(n)`
-- Amortized complexity of consecutive `pushback` operations: `O(1)`
-
-## Common Pitfalls
-
-- Forgetting to copy the old elements after resizing.
-- Using `capacity` as if it were `size`.
-- The initial capacity of an empty array cannot be 0, otherwise doubling it still gives 0.
-
-## Reference Solution
-
-<details class="solution">
-<summary>Expand Solution</summary>
-
-The core idea is to maintain three fields: `data / size / capacity`. If the array is full during insertion, allocate a new array with double the capacity, copy the old elements over, and then write the new element.
-
-```text
-pushback(x):
-  if size == capacity:
-    resize(max(1, capacity * 2))
-  data[size] = x
-  size += 1
-
-resize(new_cap):
-  new_data = array(new_cap)
-  for i in [0, size):
-    new_data[i] = data[i]
-  data = new_data
-  capacity = new_cap
+```array-patterns-demo
 ```
 
-`get` and `set` only access positions where `0 <= i < size`; `popback` returns `data[size - 1]` and then does `size -= 1`.
+---
 
-</details>
+## 0. Array Fundamentals: Dynamic Array Implementation
 
-<details class="solution">
-<summary>Python Implementation and Memory Aids</summary>
+A static array has a fixed length at allocation time. A dynamic array (C++ `std::vector`, Python `list`, Java `ArrayList`) wraps a contiguous buffer with two distinct fields:
 
-The two variables most easily confused in this problem are:
+- `size` (logical length): the number of active elements; valid indices lie strictly in $[0, \text{size} - 1]$.
+- `capacity` (physical allocation): total allocated slots in the backing buffer, with $\text{capacity} \ge \text{size}$.
 
-```text
-n:
-  The current number of valid elements, i.e. the logical length
+### Doubling Resize & Amortized $O(1)$ Analysis
 
-capacity:
-  The actual space allocated in the underlying array
-```
+When `pushback(val)` sees `size == capacity`, it allocates a new contiguous buffer of size $\max(1, 2 \times \text{capacity})$, copies all active elements, and swaps the backing reference.
 
-`capacity` can be greater than `n`. Positions after `n` in the array are only reserved space and are not part of the current valid array.
+Starting from capacity $1$, executing $n = 2^k$ consecutive `pushback` operations triggers resizes at sizes $1, 2, 4, \dots, 2^{k-1}$. Total element copies equal a geometric sum:
+
+$$
+1 + 2 + 4 + \dots + 2^{k-1} = 2^k - 1 = n - 1
+$$
+
+Adding the $n$ direct writes for the inserted elements yields $2n - 1$ total writes, giving an amortized cost per `pushback` of:
+
+$$
+\frac{2n - 1}{n} < 2 = O(1)
+$$
+
+| Operation | Worst-Case Time | Amortized Time | Implementation Invariant |
+| :--- | :--- | :--- | :--- |
+| `get(i)` / `set(i, val)` | $O(1)$ | $O(1)$ | Bounds-check `0 <= i < size`, never against `capacity` |
+| `pushback(val)` | $O(n)$ (on resize) | $O(1)$ | Double capacity when full; guard initial `capacity == 0` with `max(1, ...)` |
+| `popback()` | $O(1)$ | $O(1)$ | Lazy deletion: only decrement `size`; next `pushback` overwrites the slot |
+| Middle insert / delete | $O(n)$ | $O(n)$ | Requires shifting trailing elements to preserve contiguity |
+
+### Reference Implementation
+
+<details class="solution" open>
+<summary>DynamicArray Python Implementation</summary>
 
 ```python
 class DynamicArray:
-    def __init__(self, capacity: int):
-        self.capacity = capacity
-        self.array = [0 for _ in range(self.capacity)]
-        self.n = 0
+    def __init__(self, capacity: int = 1):
+        self.capacity = max(1, capacity)
+        self.data = [0] * self.capacity
+        self.size = 0
 
     def get(self, i: int) -> int:
-        return self.array[i]
+        if not (0 <= i < self.size):
+            raise IndexError("index out of range")
+        return self.data[i]
 
-    def set(self, i: int, n: int) -> None:
-        self.array[i] = n
+    def set(self, i: int, val: int) -> None:
+        if not (0 <= i < self.size):
+            raise IndexError("index out of range")
+        self.data[i] = val
 
-    def pushback(self, n: int) -> None:
-        if self.n == self.capacity:
-            self.resize()
-        self.array[self.n] = n
-        self.n += 1
+    def pushback(self, val: int) -> None:
+        if self.size == self.capacity:
+            self._resize(self.capacity * 2)
+        self.data[self.size] = val
+        self.size += 1
 
     def popback(self) -> int:
-        self.n -= 1
-        return self.array[self.n]
+        if self.size == 0:
+            raise IndexError("pop from empty array")
+        # Lazy deletion: decrement logical size without zeroing the backing slot
+        self.size -= 1
+        return self.data[self.size]
 
-    def resize(self) -> None:
-        self.capacity *= 2
-        new_array = [0 for _ in range(self.capacity)]
-        for i in range(self.n):
-            new_array[i] = self.array[i]
-        self.array = new_array
+    def _resize(self, new_capacity: int) -> None:
+        new_data = [0] * new_capacity
+        for i in range(self.size):
+            new_data[i] = self.data[i]
+        self.data = new_data
+        self.capacity = new_capacity
 
     def getSize(self) -> int:
-        return self.n
+        return self.size
 
     def getCapacity(self) -> int:
         return self.capacity
 ```
 
-`popback` is lazy: you do not need to actually clear the value in the underlying array back to `0`. As soon as `self.n -= 1`, that position no longer belongs to the valid array; the next `pushback` will overwrite it directly.
-
-Remember it in one sentence:
-
-```text
-capacity manages physical space, n manages logical length; popback only moves n and does not clear the array.
-```
-
 </details>
 
-## NeetCode Example: Top K Frequent Elements
+---
 
-The problem gives an integer array `nums` and an integer `k`, and asks you to return the `k` elements with the highest frequencies. The output order does not matter.
+## 1. Prefix Sum & Difference Array
 
-There are usually two routes for this problem:
+### Problem Structure & Recognition Signals
 
-1. First use `Counter` to count frequencies, then use a heap to extract the top k.
-2. First use `Counter` to count frequencies, then place numbers into "frequency buckets" and collect the answer from high-frequency buckets down to low-frequency buckets.
+Prefix sums and difference arrays are inverse discrete operators (integration $\leftrightarrow$ differentiation) designed for **contiguous range aggregation** and **batch range mutations**:
 
-The heap solution is very natural:
+- **Prefix Sum**: The array is static (or append-only), and queries ask repeatedly for closed-range sums/XORs over $[l, r]$ or count subarrays matching a target sum.
+- **Prefix / Suffix Decomposition**: The output at index $i$ requires combining all elements *except* $i$ (e.g., product without division, left/right boundary extrema).
+- **Difference Array**: Many range increment operations `add(l, r, delta)` arrive offline before reading back the final array or peak capacity (flight bookings, car pooling, timeline overlaps).
+
+For an array $A[0 \dots n-1]$:
+
+1. **1D Prefix Sum** uses length $n + 1$ with sentinel $P[0] = 0$:
+
+$$
+P[i + 1] = P[i] + A[i], \qquad \sum_{k=l}^{r} A[k] = P[r + 1] - P[l]
+$$
+
+2. **2D Prefix Sum** uses an $(m + 1) \times (n + 1)$ table $S$, with inclusion-exclusion for submatrix $(r_1, c_1) \to (r_2, c_2)$:
+
+$$
+S[r + 1][c + 1] = S[r][c + 1] + S[r + 1][c] - S[r][c] + M[r][c]
+$$
+
+$$
+\text{Sum}(r_1, c_1, r_2, c_2) = S[r_2 + 1][c_2 + 1] - S[r_1][c_2 + 1] - S[r_2 + 1][c_1] + S[r_1][c_1]
+$$
+
+3. **Difference Array** $D$ stores $D[0] = A[0],\, D[i] = A[i] - A[i - 1]$. Adding $\delta$ to closed range $[l, r]$ touches only two endpoints:
+
+$$
+D[l] \mathrel{+}= \delta, \qquad D[r + 1] \mathrel{-}= \delta \quad (r + 1 < n)
+$$
+
+A single $O(n)$ prefix sweep over $D$ reconstructs the updated array.
+
+### Reusable Templates
+
+#### Template 1A: Prefix Sum + HashMap (Subarray Sum with Negatives, LC 560 / LC 525 / LC 974)
+
+When negative numbers are present, sliding window monotonicity breaks. Rewrite $P[j] - P[i] = k$ as a hash lookup $P[i] = P[j] - k$ for a single $O(n)$ pass:
 
 ```python
-from collections import Counter
-import heapq
+from collections import defaultdict
 from typing import List
 
-class Solution:
-    def topKFrequent(self, nums: List[int], k: int) -> List[int]:
-        count = Counter(nums)
-        return heapq.nlargest(k, count.keys(), key=count.get)
+def count_subarrays_with_sum(nums: List[int], k: int) -> int:
+    # Seed empty prefix sum 0 with count 1 to capture subarrays starting at index 0
+    prefix_freq = defaultdict(int)
+    prefix_freq[0] = 1
+
+    prefix = 0
+    ans = 0
+    for x in nums:
+        prefix += x
+        # Query before inserting current prefix to avoid self-matching when k == 0
+        ans += prefix_freq[prefix - k]
+        prefix_freq[prefix] += 1
+    return ans
 ```
 
-This is more direct than `nsmallest(..., key=lambda x: -x[1])`: `nlargest` directly expresses "take the k keys with the highest frequencies."
-
-But in interviews, a common follow-up is: can you do it in linear time?
-
-The key observation is that the frequency of any number cannot exceed `len(nums)`. So we can allocate a list of length `n + 1`:
-
-```text
-buckets[f] = all numbers that appear f times
-```
-
-For example:
-
-```text
-nums = [1, 1, 1, 2, 2, 3], k = 2
-
-count:
-  1 -> 3
-  2 -> 2
-  3 -> 1
-
-buckets:
-  index 0: []
-  index 1: [3]
-  index 2: [2]
-  index 3: [1]
-```
-
-Scanning the buckets from back to front means collecting numbers from highest frequency to lowest:
-
-```mermaid
-flowchart LR
-  N["nums"] --> C["Counter: num -> freq"]
-  C --> B["buckets[freq].append(num)"]
-  B --> S["scan frequencies from n down to 1"]
-  S --> R["collect the first k numbers"]
-```
-
-## Why Bucket Sort Is Better Than a Heap Here
-
-The bottleneck of a heap is that every insert or pop operation must maintain the heap structure, which introduces a `log k` or `log m` factor. Here `m` is the number of distinct values.
-
-Bucket sort takes advantage of the special boundary in this problem: frequencies can only fall in `1..n`. We are not comparing element values. Instead, we directly throw each element into the bucket indexed by its frequency.
-
-```text
-heap:
-  Need comparisons to maintain the top k
-  Time complexity O(n log k) or O(m log k)
-
-bucket:
-  The frequency itself is the array index
-  Building buckets O(n), reverse scan O(n)
-  Total time complexity O(n)
-```
-
-The tradeoff is space: bucket sort needs `n + 1` lists, so the space complexity is `O(n)`. If the data is streaming, `n` is very large, and you only want to maintain a live top k, a heap is more suitable. If the problem gives the full array, bucket sort is the theoretically optimal solution here.
-
-## Bucket Sort Solution
-
-<details class="solution" open>
-<summary>Expand Solution</summary>
+#### Template 1B: Difference Array (Batch Range Updates, LC 370 / LC 1094 / LC 1109)
 
 ```python
-from collections import Counter
-from typing import List
+from typing import List, Tuple
 
-class Solution:
-    def topKFrequent(self, nums: List[int], k: int) -> List[int]:
-        count = Counter(nums)
-        buckets = [[] for _ in range(len(nums) + 1)]
+def apply_range_updates(n: int, updates: List[Tuple[int, int, int]]) -> List[int]:
+    # Allocate n + 1 slots so r + 1 never needs a boundary check
+    diff = [0] * (n + 1)
+    for l, r, delta in updates:
+        diff[l] += delta
+        diff[r + 1] -= delta
 
-        for num, freq in count.items():
-            buckets[freq].append(num)
-
-        result = []
-        for freq in range(len(buckets) - 1, 0, -1):
-            for num in buckets[freq]:
-                result.append(num)
-                if len(result) == k:
-                    return result
-
-        return result
+    res = [0] * n
+    acc = 0
+    for i in range(n):
+        acc += diff[i]
+        res[i] = acc
+    return res
 ```
 
-Complexity:
-
-- Time complexity: `O(n)`. Counting frequencies is `O(n)`, building buckets is `O(m)`, and the reverse scan is at most `O(n + m)`.
-- Space complexity: `O(n)`. Both `Counter` and the buckets require extra space.
-
-</details>
-
-## NeetCode Example: Product of Array Except Self
-
-The problem gives an array `nums` and asks you to return `output`, where:
-
-```text
-output[i] = the product of all elements in nums except nums[i]
-```
-
-For example:
-
-```text
-nums   = [1, 2, 4, 6]
-output = [48, 24, 12, 8]
-```
-
-The key constraints in this problem are:
-
-```text
-O(n) time
-No division
-```
-
-If division were allowed, the most intuitive method would be to compute the total product first and then divide by `nums[i]`. But that method runs into two issues:
-
-- The follow-up explicitly requires not using division.
-- The array may contain `0`, which makes total-product division much more troublesome.
-
-So the standard approach is to split the "product except self" into two sides:
-
-```text
-output[i] = product of all numbers to the left * product of all numbers to the right
-```
-
-That is:
-
-```text
-prefix[i] = nums[0] * nums[1] * ... * nums[i - 1]
-suffix[i] = nums[i + 1] * nums[i + 2] * ... * nums[n - 1]
-output[i] = prefix[i] * suffix[i]
-```
-
-Note that neither `prefix[i]` nor `suffix[i]` includes `nums[i]` itself.
-
-## Why Must `append` Come Before Multiplication?
-
-This is the easiest part of the problem to get wrong.
-
-Suppose:
-
-```text
-nums = [1, 2, 4, 6]
-```
-
-When scanning from left to right, `pre_cum` means "the product of all numbers to the left of the current `i`." So when we arrive at position `i`:
-
-```python
-prefix.append(pre_cum)
-pre_cum *= nums[i]
-```
-
-The `append` must happen before multiplying by the current element.
-
-Because `prefix[i]` is supposed to be:
-
-```text
-nums[0] * ... * nums[i - 1]
-```
-
-not:
-
-```text
-nums[0] * ... * nums[i]
-```
-
-For `nums = [1, 2, 4, 6]`:
-
-```text
-i = 0:
-  prefix[0] = 1           # there are no elements on the left, so the empty product is 1
-  pre_cum *= nums[0] -> 1
-
-i = 1:
-  prefix[1] = 1           # nums[0]
-  pre_cum *= nums[1] -> 2
-
-i = 2:
-  prefix[2] = 2           # nums[0] * nums[1]
-  pre_cum *= nums[2] -> 8
-
-i = 3:
-  prefix[3] = 8           # nums[0] * nums[1] * nums[2]
-```
-
-So:
-
-```text
-prefix = [1, 1, 2, 8]
-```
-
-The same idea applies to `suffix`, except that it scans from right to left. In your version, `nums[-1 - i]` is used to read from the end, and then `suffix` is reversed at the end:
-
-```text
-nums   = [1, 2, 4, 6]
-suffix = [48, 24, 6, 1]
-```
-
-Finally, multiply position by position:
-
-```text
-prefix = [1, 1, 2, 8]
-suffix = [48, 24, 6, 1]
-output = [48, 24, 12, 8]
-```
-
-```mermaid
-flowchart LR
-  A["nums[i]"] --> B["left product: prefix[i]"]
-  A --> C["right product: suffix[i]"]
-  B --> D["output[i] = prefix[i] * suffix[i]"]
-  C --> D
-```
-
-## Prefix / Suffix Solution
-
-<details class="solution" open>
-<summary>Expand Solution</summary>
+#### Template 1C: 2D Prefix Sum (Submatrix Range Query, LC 304)
 
 ```python
 from typing import List
 
-class Solution:
-    def productExceptSelf(self, nums: List[int]) -> List[int]:
-        prefix = []
-        suffix = []
-        pre_cum = 1
-        suff_cum = 1
+class NumMatrix:
+    def __init__(self, matrix: List[List[int]]):
+        m, n = len(matrix), len(matrix[0])
+        self.ps = [[0] * (n + 1) for _ in range(m + 1)]
+        for r in range(m):
+            for c in range(n):
+                self.ps[r + 1][c + 1] = (
+                    self.ps[r][c + 1]
+                    + self.ps[r + 1][c]
+                    - self.ps[r][c]
+                    + matrix[r][c]
+                )
 
-        for i in range(len(nums)):
-            prefix.append(pre_cum)
-            pre_cum *= nums[i]
-
-            suffix.append(suff_cum)
-            suff_cum *= nums[-1 - i]
-
-        suffix = suffix[::-1]
-
-        output = []
-        for i in range(len(nums)):
-            output.append(prefix[i] * suffix[i])
-
-        return output
+    def sumRegion(self, r1: int, c1: int, r2: int, c2: int) -> int:
+        return (
+            self.ps[r2 + 1][c2 + 1]
+            - self.ps[r1][c2 + 1]
+            - self.ps[r2 + 1][c1]
+            + self.ps[r1][c1]
+        )
 ```
 
-Complexity:
+### Canonical Example: Product of Array Except Self (LC 238)
 
-- Time complexity: `O(n)`, with only a few linear scans.
-- Space complexity: `O(n)`, using `prefix`, `suffix`, and `output`.
+Compute `output[i]` as the product of all elements except `nums[i]` in $O(n)$ time **without division**, splitting strictly into left prefix and right suffix products:
 
-</details>
+$$
+\text{output}[i] = \left(\prod_{k=0}^{i-1} \text{nums}[k]\right) \cdot \left(\prod_{k=i+1}^{n-1} \text{nums}[k]\right)
+$$
 
-## Space-Optimized Version
+Write `output[i]` *before* multiplying by `nums[i]` so the product excludes `i` itself and handles zeros cleanly.
 
-You can also write the prefix products directly into `output`, then scan from right to left with a variable `suffix` to incorporate the right-side products.
-
-If the return array itself is not counted, this version uses `O(1)` extra space:
+<details class="solution">
+<summary>Expand O(1) Extra-Space Solution</summary>
 
 ```python
 from typing import List
@@ -397,11 +227,13 @@ class Solution:
         n = len(nums)
         output = [1] * n
 
+        # Pass 1: store strictly-left product into output[i]
         prefix = 1
         for i in range(n):
             output[i] = prefix
             prefix *= nums[i]
 
+        # Pass 2: multiply by strictly-right product tracked in scalar suffix
         suffix = 1
         for i in range(n - 1, -1, -1):
             output[i] *= suffix
@@ -410,35 +242,86 @@ class Solution:
         return output
 ```
 
-The meaning of the two scans:
+Complexity: $O(n)$ time, $O(1)$ extra space excluding the output array.
 
-```text
-First pass from left to right:
-  output[i] first stores the product to the left of i
+</details>
 
-Second pass from right to left:
-  suffix stores the product to the right of i
-  output[i] *= suffix
+---
+
+## 2. Iterator & Array Design
+
+### Problem Structure & Recognition Signals
+
+These problems ask for a stateful class with strict time or memory constraints, typically built around three core mechanisms:
+
+1. **Lazy-Advancing Iterators**: For jagged 2D arrays, nested lists, or interleaved streams (LC 251, LC 341, LC 281), **do not eagerly flatten the input in `__init__`** (which wastes $O(N)$ memory and breaks streaming semantics). Maintain a private helper `_advance()` enforcing one invariant: **whenever `hasNext()` returns `True`, the cursor (or stack top) already points to a valid next element**.
+2. **Hybrid Array + HashMap Indexing**: Combining $O(1)$ value lookup/deletion with $O(1)$ uniform random sampling (LC 380, LC 381). The array stores elements densely for random indexing; the map tracks `val -> index`; deletion swaps the target with the tail element (`Swap-with-Last`) before calling `pop()`.
+3. **Lookahead Buffers & Contiguous Memory Simulation**: Wrapping an iterator with a single-slot cache for `peek()` (LC 284), or simulating fixed-size aligned memory buffers.
+
+### Reusable Templates
+
+#### Template 2A: Lazy 2D Vector Iterator (`_advance()` Invariant, LC 251)
+
+```python
+from typing import List
+
+class Vector2D:
+    def __init__(self, vec: List[List[int]]):
+        self.vec = vec
+        self.r = 0
+        self.c = 0
+
+    def _advance(self) -> None:
+        # Invariant: on exit, either exhausted or (r, c) points to a valid element
+        while self.r < len(self.vec) and self.c == len(self.vec[self.r]):
+            self.r += 1
+            self.c = 0
+
+    def next(self) -> int:
+        if not self.hasNext():
+            raise StopIteration
+        val = self.vec[self.r][self.c]
+        self.c += 1
+        return val
+
+    def hasNext(self) -> bool:
+        self._advance()
+        return self.r < len(self.vec)
 ```
 
-This is also the version most recommended for interviews: `O(n)` time, no division, and it naturally handles `0`.
+> **Generalizing to Arbitrary Nesting (LC 341 Flatten Nested List Iterator)**: Replace `(r, c)` with an explicit `stack` initialized with reversed top-level items. In `_advance()`, run `while stack and not stack[-1].isInteger(): stack.extend(reversed(stack.pop().getList()))`. Every element is pushed and popped at most once, preserving amortized $O(1)$ per step.
 
+#### Template 2B: Single-Slot Lookahead Iterator (LC 284 Peeking Iterator)
 
-## Module 4: High-Frequency Design Patterns
+```python
+class PeekingIterator:
+    def __init__(self, iterator):
+        self.it = iterator
+        self._has_next = iterator.hasNext()
+        self._buf = iterator.next() if self._has_next else None
 
-### 1. LC 380. Insert Delete GetRandom O(1)
+    def peek(self) -> int:
+        return self._buf
 
-#### Core Mental Model (Swap-with-Last Deletion)
-Hash tables offer $O(1)$ lookup and deletion but cannot sample uniformly in $O(1)$; dynamic arrays offer $O(1)$ random access by index but require $O(n)$ to delete an arbitrary element.
-**The Hybrid Solution**: Array stores values; hash map stores `val -> array_index`. To delete an item, **swap it with the last element in the array**, then `pop()` from the back and update the hash map. All operations run in strict $O(1)$!
+    def next(self) -> int:
+        val = self._buf
+        self._has_next = self.it.hasNext()
+        self._buf = self.it.next() if self._has_next else None
+        return val
+
+    def hasNext(self) -> bool:
+        return self._has_next
+```
+
+#### Template 2C: Swap-with-Last `O(1)` Array + HashMap (LC 380 RandomizedSet)
 
 ```python
 import random
 
 class RandomizedSet:
     def __init__(self):
-        self.val_to_idx = {}
         self.vals = []
+        self.val_to_idx = {}
 
     def insert(self, val: int) -> bool:
         if val in self.val_to_idx:
@@ -453,9 +336,10 @@ class RandomizedSet:
         idx = self.val_to_idx[val]
         last_val = self.vals[-1]
 
+        # Order matters: overwrite and update map BEFORE pop & del
+        # so removing the tail element itself works with zero special cases
         self.vals[idx] = last_val
         self.val_to_idx[last_val] = idx
-
         self.vals.pop()
         del self.val_to_idx[val]
         return True
@@ -464,18 +348,18 @@ class RandomizedSet:
         return random.choice(self.vals)
 ```
 
----
+### Systems Extension: 8-Byte Aligned Memory Allocator
 
-### 2. 8-Byte Aligned Memory Allocator Simulation
+Contiguous arrays also model fixed-capacity memory pools with alignment constraints (start address must be a multiple of 8):
 
-#### Core Mental Model
-Industrial systems design problem: simulate a contiguous memory buffer where allocation start addresses must align to 8-byte boundaries (indices must be multiples of 8).
+<details class="solution">
+<summary>Expand MemoryAllocator Implementation</summary>
 
 ```python
 class MemoryAllocator:
     def __init__(self, capacity: int):
         self.capacity = capacity
-        self.memory = [0] * capacity  # 0: free, non-zero: allocation_id
+        self.memory = [0] * capacity  # 0: free, non-zero: alloc_id
 
     def alloc(self, alloc_id: int, size: int) -> int:
         for start in range(0, self.capacity - size + 1, 8):
@@ -493,3 +377,156 @@ class MemoryAllocator:
                 freed += 1
         return freed
 ```
+
+</details>
+
+---
+
+## 3. Matrix & 2D Grid Simulation
+
+### Problem Structure & Recognition Signals
+
+Outside graph search (BFS/DFS) and grid DP, native 2D matrix problems revolve around **coordinate mappings and in-place invariants**, falling into four sub-patterns:
+
+| Sub-Pattern | Core Invariant / Coordinate Rule | Canonical Problems |
+| :--- | :--- | :--- |
+| **Four-Boundary Contraction** | Maintain closed bounds `top <= bottom` and `left <= right`; tighten each bound immediately after sweeping its edge; guard edges 3 & 4 against single-row/column double-visits | LC 54 Spiral Matrix, LC 59 Spiral Matrix II |
+| **Algebraic Rotation** | Clockwise $90^\circ$: $(r, c) \to (c, n-1-r)$ factors into "transpose across main diagonal + reverse each row"; counter-clockwise $90^\circ$ is "transpose + reverse each column" | LC 48 Rotate Image |
+| **Diagonal Grouping** | Anti-diagonals share constant $r + c$; main diagonals share constant $r - c$ | LC 498 Diagonal Traverse, LC 1329 Sort Matrix Diagonally |
+| **In-Place Markers / Bit-Packing** | Reuse row 0 / col 0 as marker flags, or pack next-step state into higher bits `(next_state << 1) \| curr_state` for $O(1)$ extra space | LC 73 Set Matrix Zeroes, LC 289 Game of Life |
+
+### Reusable Templates
+
+#### Template 3A: Four-Boundary Spiral Traversal (LC 54 Spiral Matrix)
+
+```python
+from typing import List
+
+def spiral_order(matrix: List[List[int]]) -> List[int]:
+    if not matrix or not matrix[0]:
+        return []
+    top, bottom = 0, len(matrix) - 1
+    left, right = 0, len(matrix[0]) - 1
+    res = []
+
+    while top <= bottom and left <= right:
+        # 1. Top edge: left -> right
+        for c in range(left, right + 1):
+            res.append(matrix[top][c])
+        top += 1
+
+        # 2. Right edge: top -> bottom
+        for r in range(top, bottom + 1):
+            res.append(matrix[r][right])
+        right -= 1
+
+        # 3. Bottom edge: right -> left (guard single remaining row)
+        if top <= bottom:
+            for c in range(right, left - 1, -1):
+                res.append(matrix[bottom][c])
+            bottom -= 1
+
+        # 4. Left edge: bottom -> top (guard single remaining column)
+        if left <= right:
+            for r in range(bottom, top - 1, -1):
+                res.append(matrix[r][left])
+            left += 1
+
+    return res
+```
+
+#### Template 3B: In-Place 90° Clockwise Rotation (LC 48 Rotate Image)
+
+```python
+from typing import List
+
+def rotate_clockwise_90(matrix: List[List[int]]) -> None:
+    n = len(matrix)
+    # 1. Transpose across main diagonal (inner loop starts at r + 1)
+    for r in range(n):
+        for c in range(r + 1, n):
+            matrix[r][c], matrix[c][r] = matrix[c][r], matrix[r][c]
+
+    # 2. Reverse each row horizontally
+    for row in matrix:
+        row.reverse()
+```
+
+#### Template 3C: In-Place State Encoding (Row/Col Markers LC 73 & Bit-Packing LC 289)
+
+When a full matrix must be updated simultaneously in $O(1)$ extra space, newly written states must not corrupt unread old states:
+
+- **Zero Propagation (LC 73 Set Matrix Zeroes)**: Record whether row 0 and col 0 originally contain `0` in two booleans, reuse row 0 and col 0 to mark inner zeros, zero inner cells `[1..m-1][1..n-1]`, and finally apply the two booleans to row 0 and col 0.
+- **Simultaneous Cellular Automata (LC 289 Game of Life)**: Read only `bit 0` (`cell & 1`) as the current state, write the next state into `bit 1` (`cell |= next_state << 1`), and shift every cell right by 1 (`cell >>= 1`) in a final pass.
+
+<details class="solution">
+<summary>Expand LC 73 & LC 289 In-Place Templates</summary>
+
+```python
+from typing import List
+
+def set_zeroes(matrix: List[List[int]]) -> None:
+    m, n = len(matrix), len(matrix[0])
+    row0_zero = any(matrix[0][c] == 0 for c in range(n))
+    col0_zero = any(matrix[r][0] == 0 for r in range(m))
+
+    for r in range(1, m):
+        for c in range(1, n):
+            if matrix[r][c] == 0:
+                matrix[r][0] = 0
+                matrix[0][c] = 0
+
+    for r in range(1, m):
+        for c in range(1, n):
+            if matrix[r][0] == 0 or matrix[0][c] == 0:
+                matrix[r][c] = 0
+
+    if row0_zero:
+        for c in range(n):
+            matrix[0][c] = 0
+    if col0_zero:
+        for r in range(m):
+            matrix[r][0] = 0
+
+
+def game_of_life(board: List[List[int]]) -> None:
+    m, n = len(board), len(board[0])
+    for r in range(m):
+        for c in range(n):
+            live_neighbors = 0
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    if dr == 0 and dc == 0:
+                        continue
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n:
+                        live_neighbors += board[nr][nc] & 1  # read old state (bit 0)
+
+            alive = board[r][c] & 1
+            if (alive and live_neighbors in (2, 3)) or (not alive and live_neighbors == 3):
+                board[r][c] |= 2  # write next state into bit 1
+
+    for r in range(m):
+        for c in range(n):
+            board[r][c] >>= 1  # commit next state
+```
+
+</details>
+
+---
+
+## 4. Pattern Decision Matrix & Paradigm Boundaries
+
+Use this quick lookup to distinguish the three array-native templates from combined paradigms:
+
+| Problem Signal | Category | Core Invariant / Go-To Template |
+| :--- | :--- | :--- |
+| Repeated range sums / submatrix sums / subarray count with negatives | **Core 1 · Prefix Sum** | `P[r+1] - P[l]` or `prefix_freq[prefix - k]` |
+| Many batch range increments followed by final readout | **Core 1 · Difference Array** | `diff[l] += d; diff[r+1] -= d` + prefix sweep |
+| Product / extrema excluding index `i` | **Core 1 · Prefix / Suffix** | Write output before multiplying; bidirectional $O(1)$ space |
+| Nested/2D lazy stream, `peek()`, or `O(1)` insert/delete/random | **Core 2 · Iterator & Design** | `_advance()` cursor invariant; array + map swap-with-last |
+| Spiral traversal, in-place rotation, diagonals, simultaneous grid step | **Core 3 · Matrix Simulation** | 4-bound shrink, transpose + flip, `r ± c`, bit-packing `bit 1` |
+| Non-negative contiguous subarray / frequency window | Combined · Sliding Window | Monotonic `[left, right]` window (Core Skills 16) |
+| Next greater/smaller element, histogram area | Combined · Monotonic Stack | Strictly monotonic stack (Core Skills 17) |
+| Sorted/rotated search or minimize-the-maximum | Combined · Binary Search | Monotonic feasibility predicate (Core Skills 18) |
+| In-place deduplication, k-Sum, 3-way partition | Combined · Two Pointers | Fast/slow or converging pointers (Core Skills 15) |

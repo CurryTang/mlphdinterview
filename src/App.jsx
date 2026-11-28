@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import './App.css';
+import ArrayPatternsVisual from './ArrayPatternsVisual';
 import McpSetup from './McpSetup';
 
 const UiLanguageContext = createContext('zh');
@@ -793,10 +794,10 @@ const mlsysNotes = mlsysNoteDefinitions.map((definition) => ({
 
 const leetcodeNoteDefinitions = [
   createTutorialDefinition(
-    'Core Skills 1 · Design Dynamic Array',
+    'Core Skills 1 · Array Related Problems',
     'CoreSkills01 Design Dynamic Array.md',
     'CoreSkills01 Design Dynamic Array.en.md',
-    { directory: 'Leetcode', titleEn: 'Core Skills 1 · Design Dynamic Array', category: 'Implement Data Structures', difficulty: 'Easy' },
+    { directory: 'Leetcode', titleEn: 'Core Skills 1 · Array Related Problems', category: 'Arrays', difficulty: 'Medium' },
   ),
   createTutorialDefinition(
     'Core Skills 2 · Linked Lists',
@@ -31310,9 +31311,14 @@ function PdfSlideViewer({ rawConfig }) {
 }
 
 function MarkdownPre({ children, ...props }) {
+  const { language } = useUiCopy();
   const child = Array.isArray(children) ? children[0] : children;
   const className = child?.props?.className ?? '';
-  const match = /language-(quiz|mcq|mermaid|topo-demo|bellman-demo|segment-tree-demo|interval-merge-demo|interval-insert-demo|interval-rooms-demo|interval-query-demo|pow-demo|sliding-window-demo|sliding-window-max-demo|longest-substring-demo|sliding-window-patterns|monotonic-stack-demo|daily-temperatures-demo|largest-rectangle-demo|binary-search-template-demo|linked-list-reversal-demo|fast-slow-pointer-demo|array-duplicate-demo|lru-cache-demo|tree-traversal-demo|avl-rotation-demo|build-tree-demo|median-two-heaps-demo|three-sum-demo|rain-water-demo|simple-sort-race-demo|efficient-sort-race-demo|high-dimensional-integral-demo|record-minimum-demo|message-queue-demo|business-algorithm-map|system-design-overview-visual|photo-sharing-architecture-visual|flash-sale-architecture-visual|async-messaging-architecture-visual|queue-vs-stream-visual|newsql-architecture-visual|virtualization-container-visual|k8s-hierarchy-visual|k8s-lifecycle-visual|k8s-gang-visual|k8s-layered-arch-visual|grid-multi-source-bfs-demo|union-find-demo|quickselect-partition-demo|trie-core-demo|trie-wildcard-demo|palindrome-dp-demo|coin-change-demo|subset-sum-demo|anisotropy-cone-demo|kl-divergence-modes-demo|forward-reverse-kl-visual|backtracking-patterns|backtracking-tree-demo|permutations-demo|combination-sum-demo|backtracking-dedup-demo|n-queens-demo|greedy-patterns|kadane-demo|jump-game-demo|gas-station-demo|partition-labels-demo|vtable-dispatch-demo|false-sharing-demo|fork-cow-demo|epoll-vs-select-demo|shared-ptr-cycle-demo|martingale-rw-demo|random-walk-ruin-demo|brownian-motion-demo|two-d-walk-demo|ito-geometry-demo|reflection-principle-demo|delta-hedging-demo|game-theory-interactive-demo|fwl-geometry-demo|anova-variance-demo|nadaraya-watson-demo|local-linear-carpentry-demo|ml-metrics-demo|cart-partition-demo|database-scaling-visual|optimizer-trajectory-demo|pdf-viewer|slide-viewer)/.exec(className);
+  const match = /language-(quiz|mcq|mermaid|array-patterns-demo|topo-demo|bellman-demo|segment-tree-demo|interval-merge-demo|interval-insert-demo|interval-rooms-demo|interval-query-demo|pow-demo|sliding-window-demo|sliding-window-max-demo|longest-substring-demo|sliding-window-patterns|monotonic-stack-demo|daily-temperatures-demo|largest-rectangle-demo|binary-search-template-demo|linked-list-reversal-demo|fast-slow-pointer-demo|array-duplicate-demo|lru-cache-demo|tree-traversal-demo|avl-rotation-demo|build-tree-demo|median-two-heaps-demo|three-sum-demo|rain-water-demo|simple-sort-race-demo|efficient-sort-race-demo|high-dimensional-integral-demo|record-minimum-demo|message-queue-demo|business-algorithm-map|system-design-overview-visual|photo-sharing-architecture-visual|flash-sale-architecture-visual|async-messaging-architecture-visual|queue-vs-stream-visual|newsql-architecture-visual|virtualization-container-visual|k8s-hierarchy-visual|k8s-lifecycle-visual|k8s-gang-visual|k8s-layered-arch-visual|grid-multi-source-bfs-demo|union-find-demo|quickselect-partition-demo|trie-core-demo|trie-wildcard-demo|palindrome-dp-demo|coin-change-demo|subset-sum-demo|anisotropy-cone-demo|kl-divergence-modes-demo|forward-reverse-kl-visual|backtracking-patterns|backtracking-tree-demo|permutations-demo|combination-sum-demo|backtracking-dedup-demo|n-queens-demo|greedy-patterns|kadane-demo|jump-game-demo|gas-station-demo|partition-labels-demo|vtable-dispatch-demo|false-sharing-demo|fork-cow-demo|epoll-vs-select-demo|shared-ptr-cycle-demo|martingale-rw-demo|random-walk-ruin-demo|brownian-motion-demo|two-d-walk-demo|ito-geometry-demo|reflection-principle-demo|delta-hedging-demo|game-theory-interactive-demo|fwl-geometry-demo|anova-variance-demo|nadaraya-watson-demo|local-linear-carpentry-demo|ml-metrics-demo|cart-partition-demo|database-scaling-visual|optimizer-trajectory-demo|pdf-viewer|slide-viewer)/.exec(className);
+
+  if (match?.[1] === 'array-patterns-demo') {
+    return <ArrayPatternsVisual language={language} />;
+  }
 
   if (match?.[1] === 'pdf-viewer' || match?.[1] === 'slide-viewer') {
     return <PdfSlideViewer rawConfig={extractPlainText(child.props.children)} />;

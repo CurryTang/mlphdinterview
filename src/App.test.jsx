@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import mlCoding01ZhMarkdown from '../notes/MLCoding/MLCoding01 Unicode Pretokenization.md?raw';
 import mlCoding01EnMarkdown from '../notes/MLCoding/MLCoding01 Unicode Pretokenization.en.md?raw';
+import coreSkills01ZhMarkdown from '../notes/Leetcode/CoreSkills01 Design Dynamic Array.md?raw';
+import coreSkills01EnMarkdown from '../notes/Leetcode/CoreSkills01 Design Dynamic Array.en.md?raw';
 import App from './App';
 
 describe('App', () => {
@@ -2070,6 +2072,59 @@ describe('App', () => {
     });
     expect(container.querySelectorAll('.katex-error')).toHaveLength(0);
     expect(container.querySelectorAll('.katex-display').length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('renders CoreSkills01 Array Related Problems and interacts with the 4-tab animation studio', async () => {
+    globalThis.fetch.mockImplementation(async (input) => {
+      const requestUrl = decodeURIComponent(String(input));
+      if (requestUrl.includes('CoreSkills01 Design Dynamic Array.en.md')) {
+        return { ok: true, text: async () => coreSkills01EnMarkdown };
+      }
+      if (requestUrl.includes('CoreSkills01 Design Dynamic Array.md')) {
+        return { ok: true, text: async () => coreSkills01ZhMarkdown };
+      }
+      return { ok: true, text: async () => '# Default Tutorial' };
+    });
+
+    window.location.hash = '#CoreSkills01%20Design%20Dynamic%20Array.md';
+    const { container } = render(<App />);
+
+    const studio = await screen.findByRole('region', { name: '数组核心题型动画实验室' });
+    expect(studio).toBeInTheDocument();
+    expect(container.querySelectorAll('.katex-error')).toHaveLength(0);
+    expect(container.querySelectorAll('.katex-display').length).toBeGreaterThanOrEqual(5);
+
+    // Tab 0: Dynamic Array step through resize
+    fireEvent.click(within(studio).getByRole('button', { name: '下一步 →' }));
+    fireEvent.click(within(studio).getByRole('button', { name: '下一步 →' }));
+    fireEvent.click(within(studio).getByRole('button', { name: '下一步 →' }));
+    expect(within(studio).getByText(/倍增扩容 & 搬移旧元素/)).toBeInTheDocument();
+
+    // Tab 1: Prefix Sum & Difference Array
+    fireEvent.click(within(studio).getByRole('tab', { name: /前缀和与差分/ }));
+    expect(within(studio).getByText('diff[0..5]')).toBeInTheDocument();
+    fireEvent.click(within(studio).getByRole('button', { name: '跳转到第 6 步' }));
+    expect(within(studio).getByText(/sum\(1\.\.4\) = P\[5\] - P\[1\] = 15 - 2 = 13/)).toBeInTheDocument();
+
+    // Tab 2: Iterator & Array Design (both 2D Iterator & RandomizedSet)
+    fireEvent.click(within(studio).getByRole('tab', { name: /迭代器与数组设计/ }));
+    fireEvent.click(within(studio).getByRole('button', { name: '跳转到第 3 步' }));
+    expect(within(studio).getByText(/\[\] → _advance\(\) 跳过/)).toBeInTheDocument();
+    fireEvent.click(within(studio).getByRole('button', { name: /尾部交换 O\(1\) 删除/ }));
+    expect(within(studio).getByText(/索引映射 val_to_idx/)).toBeInTheDocument();
+
+    // Tab 3: Matrix & 2D Grid Simulation (Spiral & Rotate 90°)
+    fireEvent.click(within(studio).getByRole('tab', { name: /矩阵变换与模拟/ }));
+    expect(within(studio).getByLabelText('4x4 螺旋矩阵')).toBeInTheDocument();
+    fireEvent.click(within(studio).getByRole('button', { name: /原地 90° 旋转/ }));
+    fireEvent.click(within(studio).getByRole('button', { name: '下一步 →' }));
+    expect(within(studio).getByText(/坐标映射: \(r, c\) → \(c, r\)/)).toBeInTheDocument();
+
+    // Toggle to English and verify bilingual rendering + zero KaTeX errors
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(await screen.findByRole('region', { name: 'Array Core Patterns Animation Studio' })).toBeInTheDocument();
+    expect(container.querySelectorAll('.katex-error')).toHaveLength(0);
+    expect(container.querySelectorAll('.katex-display').length).toBeGreaterThanOrEqual(5);
   });
 });
 
